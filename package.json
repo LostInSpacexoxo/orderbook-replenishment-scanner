@@ -1,0 +1,56 @@
+{
+  "name": "orderbook-replenishment-scanner",
+  "version": "0.1.0",
+  "description": "Trade-confirmed L2 replenishment measurements across ten exchanges",
+  "license": "MIT",
+  "repository": "github:LostInSpacexoxo/orderbook-replenishment-scanner",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "bin": {
+    "orderbook-replenishment-scanner": "dist/cli.js"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "tsc -p tsconfig.build.json",
+    "lint": "eslint src test scripts",
+    "test": "tsx --test test/*.test.ts",
+    "test:live": "tsx test/live.ts",
+    "verify:package": "node scripts/verify.mjs",
+    "prepack": "npm run build",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@siebly/htx-api": "1.2.1",
+    "@siebly/hyperliquid-api": "1.2.0",
+    "@siebly/kraken-api": "1.3.1",
+    "binance": "3.9.0",
+    "bitget-api": "3.4.1",
+    "bybit-api": "4.10.2",
+    "coinbase-api": "1.6.0",
+    "decimal.js": "10.6.0",
+    "gateio-api": "1.9.0",
+    "kucoin-api": "2.8.1",
+    "okx-api": "3.4.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "eslint": "^9.39.5",
+    "nock": "^14.0.17",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.77.0"
+  }
+}
