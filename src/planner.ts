@@ -3,7 +3,7 @@ import { instruments } from "./markets.js";
 import type { Exchange } from "./markets.js";
 import { observe } from "./scanner.js";
 import type { ScanOptions } from "./scanner.js";
-import { credentials, lot, submit } from "./orders.js";
+import { createSubmitter, lot } from "./orders.js";
 import type { Order } from "./orders.js";
 
 const Money = Decimal.clone({ precision: 80, rounding: Decimal.ROUND_DOWN });
@@ -73,7 +73,7 @@ export async function plan(options: PlanOptions) {
   budget(notionalUsd);
   if (typeof live !== "boolean") throw Error("Expected boolean live flag");
   const instrument = instruments(symbol, [exchange])[0]!;
-  const auth = live ? credentials(exchange) : undefined;
+  const submit = live ? createSubmitter(instrument) : undefined;
   const observed = await observe(instrument, options).catch(() => {
     throw Error("Market data unavailable");
   });
@@ -83,10 +83,10 @@ export async function plan(options: PlanOptions) {
   if (!step) throw Error("Size increment unavailable");
   const draft = buildOrders(observed, notionalUsd, String(step));
   const orderIds: string[] = [];
-  if (auth) {
+  if (submit) {
     for (const order of draft.orders) {
       signal?.throwIfAborted();
-      const id = await submit(instrument, order, auth).catch(() => undefined);
+      const id = await submit(order).catch(() => undefined);
       if (!id)
         throw Error(
           `Submission unconfirmed after ${orderIds.length} acknowledgements. Check the venue before retrying.`,

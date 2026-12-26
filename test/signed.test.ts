@@ -3,7 +3,7 @@ import { test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import nock from "nock";
 import { instruments } from "../src/markets.js";
-import { submit, credentials } from "../src/orders.js";
+import { createSubmitter } from "../src/orders.js";
 import { metadata } from "./fixtures.js";
 
 nock.disableNetConnect();
@@ -45,7 +45,7 @@ for (const instrument of instruments("BTC/USDT")) {
           .toString();
       for (const [k, v] of Object.entries(env))
         process.env[prefix + "_" + k] = v;
-      const auth = credentials(exchange);
+      const submit = createSubmitter(instrument);
       for (const k of Object.keys(env)) delete process.env[prefix + "_" + k];
       const mock = nock(/^https:\/\//);
       let signed = false,
@@ -155,9 +155,7 @@ for (const instrument of instruments("BTC/USDT")) {
           return responses[exchange];
         });
       }
-      const received = await submit(instrument, order, auth).catch(
-        () => undefined,
-      );
+      const received = await submit(order).catch(() => undefined);
       assert.equal(signed, true, "signature");
       assert.equal(passive, true, "maker only");
       assert.equal(partner, true, "attribution");

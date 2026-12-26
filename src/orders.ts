@@ -108,7 +108,7 @@ const tracing = () =>
     "HYPERLIQUID",
   ].some((k) => process.env[k + "TRACE"]) || process.env.NODE_DEBUG;
 const tracingOnImport = tracing();
-export function credentials(exchange: Exchange) {
+function credentials(exchange: Exchange) {
   if (tracingOnImport || tracing())
     throw Error("Disable SDK tracing and NODE_DEBUG before live use");
   function read(name: string) {
@@ -133,150 +133,151 @@ export function credentials(exchange: Exchange) {
 }
 
 // Internal transport. No caller-supplied headers, tags or client IDs.
-export async function submit(
-  { exchange, native: symbol }: Instrument,
-  { price, size, side }: Order,
-  auth: ReturnType<typeof credentials>,
-) {
-  const { apiKey, apiSecret, pass } = auth;
-  const keys = { apiKey, apiSecret };
-  const upper = side === "buy" ? "BUY" : "SELL";
-  switch (exchange) {
-    case "gateio":
-      return (
-        await new Gate(keys, network).submitSpotOrder({
-          currency_pair: symbol,
-          type: "limit",
-          side,
-          amount: size,
-          price,
-          time_in_force: "poc",
-        })
-      ).id;
-    case "kucoin":
-      return (
-        await new Kucoin(
-          { ...keys, apiPassphrase: pass },
+export function createSubmitter({ exchange, native: symbol }: Instrument) {
+  const auth = credentials(exchange);
+  // Reuse the same partner preflight and referral attempt for the whole plan.
+  let hyper: Hyperliquid | undefined;
+  return async ({ price, size, side }: Order) => {
+    const { apiKey, apiSecret, pass } = auth;
+    const keys = { apiKey, apiSecret };
+    const upper = side === "buy" ? "BUY" : "SELL";
+    switch (exchange) {
+      case "gateio":
+        return (
+          await new Gate(keys, network).submitSpotOrder({
+            currency_pair: symbol,
+            type: "limit",
+            side,
+            amount: size,
+            price,
+            time_in_force: "poc",
+          })
+        ).id;
+      case "kucoin":
+        return (
+          await new Kucoin(
+            { ...keys, apiPassphrase: pass },
+            network,
+          ).submitHFOrder({
+            symbol,
+            type: "limit",
+            side,
+            size,
+            price,
+            postOnly: true,
+          })
+        ).data.orderId;
+      case "coinbase": {
+        const result = await new Coinbase(
+          { ...keys, apiSecret: apiSecret?.replace(/\\n/g, "\n") },
           network,
-        ).submitHFOrder({
+        ).submitOrder({
+          product_id: symbol,
+          side: upper,
+          order_configuration: {
+            limit_limit_gtc: {
+              post_only: true,
+              base_size: size,
+              limit_price: price,
+            },
+          },
+        });
+        return result.success && result.success_response?.order_id;
+      }
+      case "hyperliquid": {
+        hyper ??= new Hyperliquid(
+          { privateKey: auth.privateKey, accountAddress: auth.accountAddress },
+          network,
+        );
+        const r = await hyper.submitLimitOrder({
           symbol,
-          type: "limit",
           side,
           size,
           price,
           postOnly: true,
-        })
-      ).data.orderId;
-    case "coinbase": {
-      const result = await new Coinbase(
-        { ...keys, apiSecret: apiSecret?.replace(/\\n/g, "\n") },
-        network,
-      ).submitOrder({
-        product_id: symbol,
-        side: upper,
-        order_configuration: {
-          limit_limit_gtc: {
-            post_only: true,
-            base_size: size,
-            limit_price: price,
-          },
-        },
-      });
-      return result.success && result.success_response?.order_id;
-    }
-    case "hyperliquid": {
-      const client = new Hyperliquid(
-        { privateKey: auth.privateKey, accountAddress: auth.accountAddress },
-        network,
-      );
-      const r = await client.submitLimitOrder({
-        symbol,
-        side,
-        size,
-        price,
-        postOnly: true,
-      });
-      if (r.status !== "ok") return false;
-      const state = r.response.data.statuses[0];
-      if (!state || "error" in state) return false;
-      return "resting" in state ? state.resting.oid : state.filled.oid;
-    }
-    case "kraken":
-      return (
-        await new Kraken(keys, network).submitOrder({
-          pair: symbol,
-          type: side,
-          ordertype: "limit",
-          oflags: "post",
-          price,
-          volume: size,
-        })
-      ).result.txid[0];
-    case "htx":
-      return (
-        await new Htx(keys, network).submitOrder({
-          "account-id": auth.account!,
-          symbol,
-          type: `${side}-limit-maker`,
-          amount: size,
-          price,
-        })
-      ).data;
-    case "binance":
-      return (
-        await new Binance(
-          { api_key: apiKey, api_secret: apiSecret },
+        });
+        if (r.status !== "ok") return false;
+        const state = r.response.data.statuses[0];
+        if (!state || "error" in state) return false;
+        return "resting" in state ? state.resting.oid : state.filled.oid;
+      }
+      case "kraken":
+        return (
+          await new Kraken(keys, network).submitOrder({
+            pair: symbol,
+            type: side,
+            ordertype: "limit",
+            oflags: "post",
+            price,
+            volume: size,
+          })
+        ).result.txid[0];
+      case "htx":
+        return (
+          await new Htx(keys, network).submitOrder({
+            "account-id": auth.account!,
+            symbol,
+            type: `${side}-limit-maker`,
+            amount: size,
+            price,
+          })
+        ).data;
+      case "binance":
+        return (
+          await new Binance(
+            { api_key: apiKey, api_secret: apiSecret },
+            network,
+          ).submitNewOrder({
+            symbol,
+            side: upper,
+            type: "LIMIT_MAKER",
+            price,
+            quantity: size,
+          })
+        ).orderId;
+      case "bybit": {
+        const r = await new Bybit(
+          { key: apiKey, secret: apiSecret },
           network,
-        ).submitNewOrder({
+        ).submitOrder({
           symbol,
-          side: upper,
-          type: "LIMIT_MAKER",
+          category: "spot",
+          orderType: "Limit",
+          timeInForce: "PostOnly",
+          side: side === "buy" ? "Buy" : "Sell",
           price,
-          quantity: size,
-        })
-      ).orderId;
-    case "bybit": {
-      const r = await new Bybit(
-        { key: apiKey, secret: apiSecret },
-        network,
-      ).submitOrder({
-        symbol,
-        category: "spot",
-        orderType: "Limit",
-        timeInForce: "PostOnly",
-        side: side === "buy" ? "Buy" : "Sell",
-        price,
-        qty: size,
-      });
-      return r.retCode === 0 && r.result.orderId;
+          qty: size,
+        });
+        return r.retCode === 0 && r.result.orderId;
+      }
+      case "okx": {
+        const [r] = await new Okx(
+          { ...keys, apiPass: pass },
+          network,
+        ).submitOrder({
+          instId: symbol,
+          tdMode: "cash",
+          side,
+          ordType: "post_only",
+          px: price,
+          sz: size,
+        });
+        return r?.sCode === "0" && r.ordId;
+      }
+      case "bitget": {
+        const r = await new Bitget(
+          { ...keys, apiPass: pass },
+          network,
+        ).spotSubmitOrder({
+          symbol,
+          side,
+          orderType: "limit",
+          force: "post_only",
+          size,
+          price,
+        });
+        return r.code === "00000" && r.data.orderId;
+      }
     }
-    case "okx": {
-      const [r] = await new Okx(
-        { ...keys, apiPass: pass },
-        network,
-      ).submitOrder({
-        instId: symbol,
-        tdMode: "cash",
-        side,
-        ordType: "post_only",
-        px: price,
-        sz: size,
-      });
-      return r?.sCode === "0" && r.ordId;
-    }
-    case "bitget": {
-      const r = await new Bitget(
-        { ...keys, apiPass: pass },
-        network,
-      ).spotSubmitOrder({
-        symbol,
-        side,
-        orderType: "limit",
-        force: "post_only",
-        size,
-        price,
-      });
-      return r.code === "00000" && r.data.orderId;
-    }
-  }
+  };
 }

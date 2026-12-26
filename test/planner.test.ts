@@ -149,3 +149,74 @@ test("live requires explicit opt-in even with keys, and uses lot-rounded SDK siz
   delete process.env.BINANCE_API_KEY;
   delete process.env.BINANCE_API_SECRET;
 });
+test("live stops on unconfirmed transmission and suppresses raw SDK details", async () => {
+  const { randomBytes } = await import("node:crypto");
+  process.env.BINANCE_API_KEY = randomBytes(32).toString("hex");
+  process.env.BINANCE_API_SECRET = randomBytes(32).toString("hex");
+  let time = 0,
+    sent = 0;
+  const mock = nock(/^https:\/\//);
+  mock
+    .get(/v3\/depth/)
+    .reply(200, book)
+    .get(/v3\/depth/)
+    .reply(200, () => {
+      time = Date.now();
+      return {
+        bids: [
+          [100, 1],
+          [99, 1],
+        ],
+        asks: [
+          [101, 1],
+          [102, 1],
+        ],
+      };
+    })
+    .get(/v3\/trades/)
+    .reply(200, () =>
+      [100, 99, 101, 102].map((price) => ({
+        id: price,
+        isBuyerMaker: price <= 100,
+        qty: "1",
+        time,
+        price,
+      })),
+    )
+    .get(/v3\/depth/)
+    .reply(200, book)
+    .get(/v3\/trades/)
+    .reply(200, [])
+    .get(/exchangeInfo/)
+    .reply(200, {
+      symbols: [{ filters: [{ filterType: "LOT_SIZE", stepSize: ".01" }] }],
+    })
+    .post(/v3\/order/)
+    .reply(200, () => {
+      sent++;
+      return { orderId: 123 };
+    })
+    .post(/v3\/order/)
+    .reply(503, () => {
+      sent++;
+      return { message: "upstream detail" };
+    });
+  await assert.rejects(
+    plan({
+      live: true,
+      exchange: "binance",
+      symbol: "BTC/USDT",
+      notionalUsd: 100,
+      intervalMs: 10,
+      bandBps: 100,
+    }),
+    (err) =>
+      err instanceof Error &&
+      err.message.includes("after 1 acknowledgement") &&
+      !err.message.includes("upstream"),
+  );
+  assert.equal(sent, 2);
+  mock.done();
+  delete process.env.BINANCE_API_KEY;
+  delete process.env.BINANCE_API_SECRET;
+});
