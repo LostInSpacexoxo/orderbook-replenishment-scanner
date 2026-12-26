@@ -55,6 +55,29 @@ npx orderbook-replenishment-scanner watch --symbol BTC/USDT --market perp --exch
 
 Table and CSV summarize each venue and market. JSON and NDJSON include the final book, both sides, individual levels, measurement times and errors. A failed venue does not discard other results. Invalid arguments and windows with no successful venues give a nonzero exit status. Help and the exchange list work offline.
 
+### Live output
+
+Actual keyless output from 26 December 2026. Values change with the market.
+
+```sh
+npx orderbook-replenishment-scanner scan --symbol BTC/USDT --exchanges all --samples 3 --interval-ms 1000 --band-bps 10 --format table
+```
+
+```text
+Rank  Exchange     Market  Pair      Bid R  Ask R  Bid ms  Ask ms  USD/s  Score  Top level
+----  -----------  ------  --------  -----  -----  ------  ------  -----  -----  ------------
+1     coinbase     spot    BTC-USD   0.00   -      -       -       0.00   0.0    bid 49084.55
+2     binance      spot    BTCUSDT   0.00   -      -       -       0.00   0.0    bid 49124.35
+3     bitget       spot    BTCUSDT   0.00   -      -       -       0.00   0.0    bid 49129.55
+-     gateio       spot    BTC_USDT  -      -      -       -       0.00   -      -
+-     kucoin       spot    BTC-USDT  -      -      -       -       0.00   -      -
+-     hyperliquid  perp    BTC       -      -      -       -       0.00   -      -
+-     kraken       spot    XBTUSDT   -      -      -       -       0.00   -      -
+-     htx          spot    btcusdt   -      -      -       -       0.00   -      -
+-     bybit        spot    BTCUSDT   -      -      -       -       0.00   -      -
+-     okx          spot    BTC-USDT  -      -      -       -       0.00   -      -
+```
+
 ## Measurement
 
 1. Sample markets concurrently. Timestamp each book on receipt in Unix milliseconds. After each subsequent snapshot, request recent trades. Deduplicate by venue trade ID within that market and window. Include prints in `(previous, current]` using exchange timestamps.
@@ -79,7 +102,7 @@ Compare similar windows and markets. Polling misses refills between snapshots, a
 npx orderbook-replenishment-scanner plan --symbol BTC/USDT --exchange binance --notional-usd 25 --samples 8
 ```
 
-Example dry run with one qualifying level
+Illustrative dry run with one qualifying level
 
 ```json
 {
