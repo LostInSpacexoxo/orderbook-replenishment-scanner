@@ -49,7 +49,16 @@ export function validateBook(book: Book) {
   for (const levels of [book.bids, book.asks]) {
     if (
       !levels.length ||
-      levels.some(([p, q]) => !(p > 0 && q > 0 && Number.isFinite(p * q)))
+      levels.some(
+        ([p, q]) =>
+          !(
+            Number.isFinite(p) &&
+            Number.isFinite(q) &&
+            p > 0 &&
+            q > 0 &&
+            Number.isFinite(p * q)
+          ),
+      )
     )
       throw Error("Invalid depth");
   }
@@ -68,6 +77,8 @@ export function validateBook(book: Book) {
 export function validateTrade(t: Trade) {
   if (
     !Number.isFinite(t.at) ||
+    !Number.isFinite(t.price) ||
+    !Number.isFinite(t.size) ||
     !(t.price > 0 && t.size > 0 && Number.isFinite(t.price * t.size)) ||
     !t.id ||
     !["sell", "buy"].includes(t.side)
@@ -155,7 +166,11 @@ export function analyze(
         }
         const delta = (current.get(price) ?? 0) - (old.get(price) ?? 0);
         if (delta > 0 && tracker) refill(tracker, delta, after.at);
-        if (delta >= 0 || Math.abs(price - touch) * 10000 > touch * bandBps)
+        // Allow one unit of floating-point error at an inclusive band boundary.
+        if (
+          delta >= 0 ||
+          Math.abs(price - touch) > touch * (bandBps / 10000 + Number.EPSILON)
+        )
           continue;
         const size = Math.min(-delta, volume.get(key) ?? 0);
         if (!size) continue;

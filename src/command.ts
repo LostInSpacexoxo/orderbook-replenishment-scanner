@@ -14,9 +14,11 @@ const help = `orderbook-replenishment-scanner 0.1.0
   exchanges
   --help
 
-Sampling: --samples 3 --interval-ms 1000 (watch 1500) --band-bps 10 --min-trade-usd 0
-Scan/watch: --market auto|spot|perp|both (auto selects spot except Hyperliquid perp)
-Plan: dry run by default, auto market only, max $100 total and 3 post-only orders.
+Sampling defaults
+  --samples 3 --interval-ms 1000 (watch 1500) --band-bps 10 --min-trade-usd 0
+  --market auto|spot|perp|both (auto selects spot except Hyperliquid perp)
+
+Plans are dry by default and use the auto market. Max $100 total and 3 post-only orders.
 ${disclosure}`;
 
 const flags = {

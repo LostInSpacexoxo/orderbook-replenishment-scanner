@@ -27,7 +27,7 @@ try {
     assert.ok(!content.includes(process.cwd()), "Local build path in " + file);
     assert.doesNotMatch(
       content,
-      /\/(?:worksp[a]ce|home|Users|tmp)\/|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:npm_|ghp_)[\w-]{30,}|(?:api[_-]?(?:secret|key)|passphrase|password|private[_-]?key)\s*[:=]\s*['"][^'"]{6,}['"]/i,
+      /[/\\](?:workspace|home|Users|tmp)[/\\]|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:npm_|ghp_)[\w-]{30,}|(?:api[_-]?(?:secret|key)|passphrase|password|private[_-]?key)\s*[:=]\s*['"][^'"]{6,}['"]/i,
       file,
     );
   }

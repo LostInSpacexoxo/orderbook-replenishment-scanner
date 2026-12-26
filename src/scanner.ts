@@ -16,7 +16,7 @@ export interface ScanOptions {
   signal?: AbortSignal;
 }
 
-export function integer(n: number, min: number, max: number, name: string) {
+function integer(n: number, min: number, max: number, name: string) {
   if (!Number.isSafeInteger(n) || n < min || n > max)
     throw Error(`Expected ${name} between ${min} and ${max}`);
   return n;
@@ -41,15 +41,11 @@ function settings(options: ScanOptions) {
   return { samples, intervalMs, bandBps, minTradeUsd, signal };
 }
 
-export async function observe(
-  instrument: Instrument,
-  options: ScanOptions,
-  open = openFeed,
-) {
+export async function observe(instrument: Instrument, options: ScanOptions) {
   const { samples, intervalMs, bandBps, minTradeUsd, signal } =
     settings(options);
   signal?.throwIfAborted();
-  const feed = await open(instrument);
+  const feed = await openFeed(instrument);
   const books: Snapshot[] = [],
     trades: Trade[] = [];
   for (let i = 0; i < samples; i++) {
@@ -70,11 +66,11 @@ export async function observe(
   };
 }
 
-export async function scan(options: ScanOptions, open = openFeed) {
+export async function scan(options: ScanOptions) {
   settings(options);
   const list = instruments(options.symbol, options.exchanges, options.market);
   const settled = await Promise.allSettled(
-    list.map((i) => observe(i, options, open)),
+    list.map((i) => observe(i, options)),
   );
   options.signal?.throwIfAborted();
   const results = settled.flatMap((s) =>
@@ -88,10 +84,7 @@ export async function scan(options: ScanOptions, open = openFeed) {
   return { results: rank(results), errors };
 }
 export type ScanReport = Awaited<ReturnType<typeof scan>>;
-export async function* watch(
-  options: ScanOptions & { iterations?: number },
-  open = openFeed,
-) {
+export async function* watch(options: ScanOptions & { iterations?: number }) {
   const iterations = integer(
     options.iterations ?? 5,
     1,
@@ -103,9 +96,6 @@ export async function* watch(
       await delay(options.intervalMs ?? 1500, undefined, {
         signal: options.signal,
       });
-    yield await scan(
-      { ...options, intervalMs: options.intervalMs ?? 1500 },
-      open,
-    );
+    yield await scan({ ...options, intervalMs: options.intervalMs ?? 1500 });
   }
 }

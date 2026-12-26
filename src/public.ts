@@ -162,7 +162,7 @@ async function connect({
               Date.parse(t.time),
               t.price,
               t.size,
-              t.side === "BUY" ? "sell" : "buy",
+              t.side === "BUY" ? "sell" : t.side === "SELL" ? "buy" : "unknown",
             ),
           ),
       };
@@ -301,7 +301,12 @@ async function connect({
           return depth({ bids: result.b, asks: result.a });
         },
         trades: async () =>
-          (await c.getPublicTradingHistory(params)).result.list.map((t) =>
+          (
+            await c.getPublicTradingHistory({
+              ...params,
+              limit: perp ? limit : 60,
+            })
+          ).result.list.map((t) =>
             print(t.execId, t.time, t.price, t.size, t.side),
           ),
       };

@@ -66,7 +66,7 @@ const responses: Record<string, [string, unknown, string, unknown]> = {
   bybit: [
     "market/orderbook",
     { retCode: 0, result: levels },
-    "market/recent-trade",
+    "market/recent-trade.*limit=60(?:&|$)",
     { retCode: 0, result: { list: [{ ...t, side: "Sell", execId: "1" }] } },
   ],
   okx: [
@@ -156,13 +156,17 @@ test("partial failures stay isolated and watch streams finite windows", async ()
     intervalMs: 3,
   };
   let count = 0;
-  for await (const r of watch(options, async (i) => {
-    if (i.exchange === "bybit") throw Error("private details");
-    return {
-      book: async () => ({ bids: [[100, 1]], asks: [[101, 1]] }),
-      trades: async () => [],
-    };
-  })) {
+  nock(/^https:\/\//)
+    .get(/v3\/depth/)
+    .times(4)
+    .reply(200, b)
+    .get(/v3\/trades/)
+    .twice()
+    .reply(200, [])
+    .get(/market\/orderbook/)
+    .twice()
+    .reply(503, { message: "private details" });
+  for await (const r of watch(options)) {
     count++;
     assert.equal(r.results.length, 1);
     assert.equal(r.errors[0]?.exchange, "bybit");
@@ -218,6 +222,71 @@ for (const venue of ["gateio", "kucoin", "okx", "htx"] as const) {
       side: "sell",
       price: 100,
       size: 0.02,
+    });
+    mock.done();
+  });
+}
+test("Hyperliquid spot resolves wrapped BTC from metadata for both endpoints", async () => {
+  const mock = nock(/^https:\/\//);
+  for (const [type, body] of Object.entries(metadata)) {
+    mock
+      .post("/info", (p) => p.type === type)
+      .times(type === "spotMeta" ? 2 : 1)
+      .reply(200, body as object);
+  }
+  mock
+    .post("/info", { type: "l2Book", coin: "@1" })
+    .reply(200, { levels: [[{ px: 100, sz: 2 }], [{ px: 101, sz: 3 }]] });
+  mock
+    .post("/info", { type: "recentTrades", coin: "@1" })
+    .reply(200, [{ tid: 1, time: at, px: 101, sz: 3, side: "B" }]);
+  const feed = await openFeed(
+    instruments("BTC/USDT", ["hyperliquid"], "spot")[0]!,
+  );
+  assert.deepEqual((await feed.book()).asks, [[101, 3]]);
+  assert.equal((await feed.trades())[0]!.side, "buy");
+  mock.done();
+});
+const linear = {
+  binance: ["fapi/v1/depth", b, "fapi/v1/trades", responses.binance![3]],
+  bybit: [
+    "orderbook.*category=linear",
+    responses.bybit![1],
+    "recent-trade.*category=linear",
+    responses.bybit![3],
+  ],
+  bitget: [
+    "orderbook.*category=USDT-FUTURES",
+    responses.bitget![1],
+    "fills.*category=USDT-FUTURES",
+    responses.bitget![3],
+  ],
+  kraken: [
+    "v3/orderbook",
+    { result: "success", orderBook: b },
+    "v3/history",
+    {
+      result: "success",
+      history: [{ ...t, time: new Date(at).toISOString(), uid: "1" }],
+    },
+  ],
+} as const;
+for (const venue of ["binance", "bybit", "bitget", "kraken"] as const) {
+  test(venue + " linear perpetual feed", async () => {
+    const [book, levels, trades, prints] = linear[venue];
+    const mock = nock(/^https:\/\//)
+      .get(new RegExp(book))
+      .reply(200, levels as object)
+      .get(new RegExp(trades))
+      .reply(200, prints as object);
+    const feed = await openFeed(instruments("BTC/USDT", [venue], "perp")[0]!);
+    assert.deepEqual((await feed.book()).bids, [[100, 2]]);
+    assert.deepEqual((await feed.trades())[0], {
+      at,
+      id: "1",
+      price: 100,
+      size: 2,
+      side: "sell",
     });
     mock.done();
   });

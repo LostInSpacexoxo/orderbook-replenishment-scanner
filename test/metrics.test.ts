@@ -109,3 +109,51 @@ test("reject invalid measurements", () => {
   assert.throws(() => analyze(books, [{ ...sell, at: NaN }]));
   assert.throws(() => analyze(books, [], 0));
 });
+test("fractional band boundary, multiple prints and repeated cycles at one price", () => {
+  const series = [5, 2, 5, 3, 5].map((size, i) => {
+    const b = book(i * 1000, 10);
+    b.bids[1] = [99.95, size];
+    return b;
+  });
+  const trades = [
+    { ...sell, price: 99.95, size: 1 },
+    { ...sell, id: "b", price: 99.95, size: 3 },
+    { ...sell, id: "c", price: 99.95, size: 2, at: 3000 },
+  ];
+  const r = analyze(series, trades.reverse(), 5);
+  assert.equal(r.levels.length, 1);
+  assert.equal(r.levels[0]!.events, 2);
+  assert.equal(r.bid.refilled, 5);
+  assert.equal(r.bid.score, 50);
+  assert.equal(r.bid.usdPerSec, (99.95 * 5) / 4);
+  assert.equal(analyze(series, trades, 4.99).levels.length, 0);
+});
+test("unobserved depth breaks the chain of credit after a matched sweep", () => {
+  const first = book(0, 5),
+    second = book(1000, 5);
+  second.bids[1] = [99, 15];
+  const truncated = book(2000, 5);
+  truncated.bids.pop();
+  const r = analyze(
+    [first, second, truncated, book(3000, 5)],
+    [{ ...sell, price: 99 }],
+    100,
+  );
+  assert.equal(r.bid.consumed, 5);
+  assert.equal(r.bid.refilled, 0);
+});
+test("locked, unsorted and duplicate price levels are invalid", () => {
+  for (const bids of [
+    [[101, 2]],
+    [
+      [99, 2],
+      [100, 2],
+    ],
+    [
+      [100, 2],
+      [100, 2],
+    ],
+  ] as Snapshot["bids"][]) {
+    assert.throws(() => analyze([{ ...book(0, 1), bids }, book(1, 1)], []));
+  }
+});
