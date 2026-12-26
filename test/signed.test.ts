@@ -128,7 +128,9 @@ for (const instrument of instruments("BTC/USDT")) {
               break;
             case "htx":
               signed = !!p.Signature;
-              partner = String(p["client-order-id"]).startsWith("AA8568bd0c");
+              partner =
+                p.channel_code === "AA8568bd0c" &&
+                String(p["client-order-id"]).startsWith("AA8568bd0c");
               passive = p.type === "buy-limit-maker";
               break;
             case "binance":
