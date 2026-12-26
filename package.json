@@ -25,10 +25,9 @@
     "typecheck": "tsc --noEmit",
     "build": "tsc -p tsconfig.build.json",
     "lint": "eslint src test scripts",
-    "test": "tsx --test test/*.test.ts",
-    "test:live": "tsx test/live.ts",
+    "test": "tsc --outDir .test-build && node --test .test-build/test/*.test.js",
+    "test:live": "tsc --outDir .test-build && node .test-build/test/live.js",
     "verify:package": "node scripts/verify.mjs",
-    "prepack": "npm run build",
     "prepare": "npm run build"
   },
   "dependencies": {
@@ -46,10 +45,9 @@
   },
   "devDependencies": {
     "@types/node": "^20.19.43",
-    "eslint": "^9.39.5",
+    "eslint": "^10.17.0",
     "nock": "^14.0.17",
     "prettier": "^3.10.3",
-    "tsx": "^4.23.16",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.77.0"
   }

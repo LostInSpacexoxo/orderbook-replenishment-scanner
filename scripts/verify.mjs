@@ -25,10 +25,11 @@ try {
   for (const file of files) {
     const content = readFileSync(join(dir, file), "utf8");
     assert.ok(!content.includes(process.cwd()), "Local build path in " + file);
-    assert.doesNotMatch(
-      content,
-      /[/\\](?:workspace|home|Users|tmp)[/\\]|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:npm_|ghp_)[\w-]{30,}|(?:api[_-]?(?:secret|key)|passphrase|password|private[_-]?key)\s*[:=]\s*['"][^'"]{6,}['"]/i,
-      file,
+    assert.ok(
+      !/[/\\](?:workspace|home|Users|tmp)[/\\]|-----BEGIN [A-Z ]*PRIVATE KEY-----|(?:npm_|ghp_)[\w-]{30,}|(?:api[_-]?(?:secret|key)|passphrase|password|private[_-]?key)\s*[:=]\s*['"][^'"]{6,}['"]/i.test(
+        content,
+      ),
+      "Unexpected path or sensitive content in " + file,
     );
   }
   const pkg = JSON.parse(
